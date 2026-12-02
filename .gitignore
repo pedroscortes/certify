@@ -1,2 +1,14 @@
 __pycache__/
 certify/tables/
+gaussian/sim/out/
+gaussian/sim/certsim/tables/
+gaussian/realdata/downloads/
+gaussian/realdata/results/
+gaussian/reproduce/figures/
+gaussian/reproduce/tables/
+gaussian/reproduce/sim_gs/out/
+gaussian/reproduce/sim_gs/tables/
+gaussian/reproduce/sim_gs/*.csv
+gaussian/reproduce/sim_gs/*.txt
+gaussian/reproduce/application/results/
+gaussian/reproduce/application/PILOT_REPORT*.txt
