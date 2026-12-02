@@ -90,7 +90,7 @@ def g(x):
     if x >= 100:
         return f"{x:.0f}"
     if x >= 0.01:
-        return f"{x:.3g}"
+        return f"{x:#.3g}"          # three significant digits, trailing zeros kept (1.0033 prints as 1.00)
     return f"{x:.2g}".replace("e-0", "e-")
 
 

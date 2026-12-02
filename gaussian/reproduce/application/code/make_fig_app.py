@@ -1,6 +1,6 @@
 """Figure of the variance-ratio report of analysis B (lt_spice_v1), from the result file only.
 
-Reads   ../results/analysis_b.json   (code/analysis_b.py; primary order, the sample sizes fixed in the protocol)
+Reads   ../results/analysis_b.json   (code/analysis_b.py; primary permutation, the sample sizes fixed in the protocol)
 Writes  ../../figures/fig_app_ratio.pdf
 For each experiment it draws, at each sample size of the protocol grid, the split of the r axis by Algorithm 2: "neither fits"
 below min(rho_R, rho_F), "only forward" between rho_F and rho_R when rho_F < rho_R, "both fit" above max(rho_R, rho_F), with the

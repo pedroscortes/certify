@@ -53,7 +53,8 @@ From `reproduce/`, after the simulations:
 | `make_realdata.py` | `../realdata/results` | `figures/fig_realdata.pdf`, table of the 62 public pairs |
 | `make_tables.py` | `tables/src`, after `cp ../sim/out/scaling/table_scaling.tex tables/src/scaling.tex` | main-text and supplement versions of the tables |
 | `sim_gs/gs.py`, `sim_gs/summarize.py` | `../sim/out/design/full/range_paths` | group-sequential comparator, `sim_gs/tables/sim_gs.tex` |
-| `application/code/make_tables_app.py`, `make_fig_app.py` | `application/results` | application tables, `figures/fig_app_ratio.pdf` |
+| `application/code/range_b.py` | lt_spice_v1 (seconds) | `application/results/range_b.json`: the effect range R_n(r0) and the readings with r0 widened by the calibration error |
+| `application/code/make_tables_app.py`, `make_fig_app.py` | `application/results` (after `range_b.py`) | application tables, `figures/fig_app_ratio.pdf` |
 
 `sim_gs/gs.py --cell c` runs one of the seven cells (one process per cell); `summarize.py` checks the regenerated paths
 against the stored raw blocks before it writes the table.
@@ -85,6 +86,7 @@ https://causalchamber.s3.eu-central-1.amazonaws.com/downloadables/lt_spice_v1.zi
     python3 -I application/code/pilot_readings.py <data dir>/lt_spice_v1 application
     python3 -I application/code/analysis_b.py <data dir>/lt_spice_v1 application
     python3 -I application/code/diagnostics_b.py <data dir>/lt_spice_v1 application
+    python3 -I application/code/range_b.py <data dir>/lt_spice_v1 application
 
 The scripts write `application/results/`, read by the table and figure scripts, and `pilot.py` also writes
 `application/PILOT_REPORT.txt`. Section numbers in the comments refer to the written protocol of the analysis, which is

@@ -3,6 +3,7 @@
 Reads   ../results/pilot.json        (code/pilot.py, second run)
         ../results/analysis_b.json   (code/analysis_b.py)
         ../results/diagnostics_b.json (code/diagnostics_b.py)
+        ../results/range_b.json      (code/range_b.py)
 Writes  ../../tables/supp/app_pilot.tex   pilot of the infrared chain, every check with its value and threshold
         ../../tables/supp/app_ratio.tex   variance-ratio report for green -> current_ls_raw, both experiments
         ../../tables/supp/app_level.tex   level of the report under the declared premise (simulation)
@@ -11,6 +12,7 @@ It stops with an error if an expected field is missing or a value disagrees with
 Run: python3 -I -B application/code/make_tables_app.py   (from gaussian/reproduce; standard library only)
 """
 import json
+import math
 import os
 import sys
 
@@ -55,7 +57,7 @@ def neg(x, d):
     return f"${s}$" if s.startswith("-") else s
 
 
-pilot, ab, dg = load("pilot.json"), load("analysis_b.json"), load("diagnostics_b.json")
+pilot, ab, dg, rb = load("pilot.json"), load("analysis_b.json"), load("diagnostics_b.json"), load("range_b.json")
 numbers = []
 
 # ------------------------------------------------------------------ pilot
@@ -85,7 +87,7 @@ def res(k, sub=None):
 
 
 rows = []
-rows.append(("P0 structure: columns, rows, missing values, design constants, time order", "as documented", "as documented",
+rows.append(("P0 structure: columns, rows, missing values, design constants, increasing timestamps", "as documented", "as documented",
              "as documented", "pass, pass"))
 rows.append(("P1 band rows with a saturated reading", str(chk(1, "P1")["value"]), str(chk(2, "P1")["value"]), "$0$", res("P1")))
 v = [chk(e, "P2")["value"] for e in (1, 2)]
@@ -146,9 +148,14 @@ write("app_pilot.tex", r"""\begin{table}[!htbp]
 from 50 to 70: """ + big(band[0]["n_p"]) + f" rows in {band[0]['G']} strata in experiment~I, " + big(band[1]["n_p"]) + f" in {band[1]['G']} in~II)." + r"""
 Strata are the pairs (batch, level of green); $s_k$ is the conditional error variance of the $k$-th reading in the chain fitted
 to the pooled within-stratum covariance $S$, in counts; the fitted edges are $b_2=""" + f(band[0]["b2"], 3) + r"""$, $b_3=""" + f(band[0]["b3"], 3) + r"""$ (I) and
-$b_2=""" + f(band[1]["b2"], 3) + r"""$, $b_3=""" + f(band[1]["b3"], 3) + r"""$ (II), and $b_{\min}=\min(|b_2|,|b_3|)$. $K$ are separations at $S$ (Section~\mref{sec:claims});
-$n_{\mathrm{lb}}=\log(20)/K$, the lower bound of Theorem~\mref{thm:cert}(b) at the fitted equal-variance chain. P7 compares green
-50 to 60 with 61 to 70. Result: experiment~I, experiment~II.}\label{S:tab:app_pilot}
+$b_2=""" + f(band[1]["b2"], 3) + r"""$, $b_3=""" + f(band[1]["b3"], 3) + r"""$ (II), and $b_{\min}=\min(|b_2|,|b_3|)$. $n_p$ is the number of
+rows and $G$ the number of strata; $0.0624$ is the slope of the firmware from a reading to its LED. In P3, $K_{12}$, $K_{23}$, $K_{13}$
+are the separations at $S$ of the claims $\Anc(1,2)$, $\Anc(2,3)$, $\Anc(1,3)$ and $K_M$ that of $S$ from the equal-variance class
+(Section~\mref{sec:claims}); in P8, $K$ is the separation of each claim at the fitted equal-variance chain and
+$n_{\mathrm{lb}}=\log(20)/K$, the lower bound of Theorem~\mref{thm:cert}(b). In P6 the residuals of each batch, in recorded
+sequence, are cut into blocks of 550 rows, and $D$ is the sum over blocks of the block size times the squared block mean, divided
+by the residual variance and by the number of blocks less the number of batches; $D$ is close to one for independent rows. P7
+compares green 50 to 60 with 61 to 70. Result: experiment~I, experiment~II.}\label{S:tab:app_pilot}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.29\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.18\textwidth}l@{}}
 \toprule
 Check & Experiment I & Experiment II & Threshold & Result\\
@@ -180,43 +187,72 @@ for e in (1, 2):
         if r["first_neither_at_r0"] is not None or r["first_only_forward_at_r0"] != r["gate_time"]:
             fail(f"robust run {r['label']} of experiment {e} differs from the text")
 
-READ = {"neither fits": "neither fits", "only forward": "only forward"}
-LAB = {"seed 1": "order 2", "seed 2": "order 3", "seed 3": "order 4", "seed 4": "order 5", "recorded order": "recorded order",
-       "current_ls_raw x 2 (seed 0)": "current $\\times2$"}
+READ = {"neither fits": "neither fits", "only forward": "only forward", "undecided (only forward fits, gate closed)": "undecided"}
+LAB = {"seed 1": "permutation 2", "seed 2": "permutation 3", "seed 3": "permutation 4", "seed 4": "permutation 5",
+       "recorded order": "as recorded", "current_ls_raw x 2 (seed 0)": "current $\\times2$"}
+RB = {e: rb["exp"][str(e)] for e in (1, 2)}
+for e in (1, 2):
+    if RB[e]["N"] != EX[e]["primary"]["N"] or [g["n"] for g in RB[e]["grid"]] != [g["n"] for g in EX[e]["primary"]["grid"]]:
+        fail("range_b.json and analysis_b.json disagree on the rows")
+    if RB[e]["n_with_zero_in_range"] != [5] or RB[e]["n_with_slope_set_excluded"] or not RB[e]["calibration_sensitivity"]["unchanged"]:
+        fail(f"range or calibration check of experiment {e} differs from the text")
 
 
-def gline(lead, g):
+def interval(x):
+    lo, hi = x["interval"]
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        return "$\\mathbb R$"
+    s = f"[{lo:.2f}, {hi:.2f}]"
+    return s if x["fwd_in"] and not x["zero_in"] else fail("range other than the slope set")
+
+
+def bnd(x):
+    """Bound of 1/B_hat: three decimals; the small and large values of the first rows shortened."""
+    if x < 0.01:
+        return sci(x, 1)
+    return f(x, 3) if x < 1000 else f(x, 0)
+
+
+def gline(lead, n, rho_R, rho_F, reading, need, lo, up, rng=""):
+    return (f"{lead} & {big(n)} & {rho_R:.0f} & {rho_F:.3f} & {READ[reading]} & {need:.3f} & {bnd(lo)} & {bnd(up)} & {rng}\\\\")
+
+
+def grow(lead, g, rng=""):
     b = g["bounds_c0125"]
-    return (f"{lead} & {big(g['n'])} & {g['rho_R']:.0f} & {g['rho_F']:.3f} & {READ[g['reading_r0']]} & {g['needed_ratio']:.3f} & "
-            f"{b['1/B']:.3f} & {1 / b['B']:.3f}\\\\")
+    return gline(lead, g["n"], g["rho_R"], g["rho_F"], g["reading_r0"], g["needed_ratio"], b["1/B"], 1 / b["B"], rng)
 
 
 lines = []
 for e, nm in ((1, "I"), (2, "II")):
-    lines.append(f"\\multicolumn{{8}}{{@{{}}l}}{{Experiment~{nm}, $r_0={r0[e]:.4f}$ (calibrated ratio {lam[e]:.4f})}}\\\\")
-    for i, g in enumerate(EX[e]["primary"]["grid"]):
-        lines.append(gline("order 1" if i == 0 else "", g))
+    lines.append(f"\\multicolumn{{9}}{{@{{}}l}}{{Experiment~{nm}, $r_0={r0[e]:.4f}$ (calibrated ratio {lam[e]:.4f})}}\\\\")
+    for i, x in enumerate(RB[e]["early"]):
+        lines.append(gline("permutation 1" if i == 0 else "", x["n"], x["rho_R"], x["rho_F"], x["reading_r0"], x["needed_ratio"],
+                           x["lower"], x["upper"], interval(x["range"])))
+    for g, x in zip(EX[e]["primary"]["grid"], RB[e]["grid"]):
+        lines.append(grow("", g, interval(x)))
     for r in EX[e]["robust"]:
-        lines.append(gline(LAB[r["label"]], r["grid"][-1]))
+        lines.append(grow(LAB[r["label"]], r["grid"][-1]))
     if e == 1:
         lines.append("\\midrule")
 gates = {e: [r["gate_time"] for r in EX[e]["robust"] if not r["label"].startswith("current")] for e in (1, 2)}
 dbl = {e: next(r for r in EX[e]["robust"] if r["label"].startswith("current"))["first_neither_at_r0"] for e in (1, 2)}
 write("app_ratio.tex", r"""\begin{table}[!htbp]
 \centering\scriptsize
-\caption{Algorithm~\mref{alg:ratio} for green $\to$ current\_ls\_raw, $\alpha=0.05$, at the sample sizes fixed in the protocol
-(order 1, the primary order) and at the last row for four further random orders, the recorded order and the current in units of
-half a raw step (order 1, declared $r_0$ unchanged). $\rho_R$, $\rho_F$: the reversed (forward) class with ratio in $[1/r,r]$ is
+\caption{Algorithm~\mref{alg:ratio} for green $\to$ current\_ls\_raw, $\alpha=0.05$, at $n=5$ to 7 and at the sample sizes fixed
+in the protocol (permutation 1, the primary one) and at the last row for four further random permutations, the
+rows as recorded and the current in units of half a raw step (permutation 1, declared $r_0$ unchanged). $\rho_R$, $\rho_F$: the reversed (forward) class with ratio in $[1/r,r]$ is
 excluded iff $r<\rho_R$ ($r<\rho_F$). $1/\hat B_n$: ratio of error variances, current over green, that the forward model needs,
-with its anytime lower and upper bounds $\max_{m\le n}1/(\hat B_mc_m(0.0125))$ and $\min_{m\le n}c_m(0.0125)/\hat B_m$. Order 1
-reads ``only forward'' at $r_0$ at $n=""" + str(p1["first_only_forward_at_r0"]) + r"""$ and ``neither fits'' from $n=""" + str(p1["first_neither_at_r0"]) + r"""$
-in experiment~I, and ``only forward'' from $n=""" + str(p2["first_only_forward_at_r0"]) + r"""$ in experiment~II. Every further order reads
+with its anytime lower and upper bounds $\max_{m\le n}1/(\hat B_mc_m(0.0125))$ and $\min_{m\le n}c_m(0.0125)/\hat B_m$.
+$R_n(r_0)$: range of the effect of green on the current (Proposition~\mref{prop:widthratio}; level $0.95$ at every $n$ under the
+calibration premise), raw units of the current per step of green: the slope set at every $n$, the whole line at $n=5$, without
+zero from $n=6$. Every further permutation reads
 ``only forward'' at $r_0$ from the opening of the gate ($n=""" + ", ".join(map(str, gates[1])) + r"""$ in~I; $""" + ", ".join(map(str, gates[2])) + r"""$ in~II)
 to the last row; with the current doubled the reading at $r_0$ is ``neither fits'' from $n=""" + str(dbl[1]) + r"""$ (I) and $n=""" + str(dbl[2]) + r"""$
 (II).}\label{S:tab:app_ratio}
-\begin{tabular}{@{}lrrrlrrr@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrlrrrl@{}}
 \toprule
-order & $n$ & $\rho_R$ & $\rho_F$ & reading at $r_0$ & $1/\hat B_n$ & lower & upper\\
+rows & $n$ & $\rho_R$ & $\rho_F$ & reading at $r_0$ & $1/\hat B_n$ & lower & upper & $R_n(r_0)$\\
 \midrule
 """ + "\n".join(lines) + r"""
 \bottomrule
@@ -230,8 +266,20 @@ numbers.append(f"last row I: needed {g1['needed_ratio']:.4f}, bounds {g1['bounds
 numbers.append(f"last row II: needed {g2['needed_ratio']:.4f}, bounds {g2['bounds_c0125']['1/B']:.4f} to {1 / g2['bounds_c0125']['B']:.4f}; "
                f"rel. to lambda0 {g2['needed_ratio'] / lam[2] - 1:+.4f}; 1/A_hat {1 / g2['A_hat']:.6f}")
 numbers.append(f"doubled current: first neither fits I n={dbl[1]}, II n={dbl[2]}")
-q4 = pilot["pilot"]["exp1"]["B"]["Q4"]["value"]
-numbers.append(f"Q4 experiment I: rho_1 {q4['rho_1']:.3f}, sum {q4['sum_rho']:.3f}, D {q4['D']:.2f}")
+for e, nm in ((1, "I"), (2, "II")):
+    q4 = pilot["pilot"][f"exp{e}"]["B"]["Q4"]["value"]
+    numbers.append(f"Q4 experiment {nm}: rho_1 {q4['rho_1']:.4f}, sum {q4['sum_rho']:.3f}, D {q4['D']:.2f}")
+    x = RB[e]["grid"][-1]
+    numbers.append(f"R_n(r0) experiment {nm}, last row: slope {x['slope']:.4f}, [{x['interval'][0]:.4f}, {x['interval'][1]:.4f}]; "
+                   f"zero in the range at n = {RB[e]['n_with_zero_in_range']}")
+    c = RB[e]["calibration_sensitivity"]
+    numbers.append(f"calibration sensitivity experiment {nm}: factor {c['factor']:.4f}, r0 widened {c['r0_widened']:.4f}, "
+                   f"readings unchanged {c['unchanged']}")
+for e, nm in ((1, "I"), (2, "II")):
+    rows_ = [EX[e]["primary"]] + [r for r in EX[e]["robust"] if not r["label"].startswith("current")]
+    rel = [(r["grid"][-1]["bounds_c0125"]["1/B"] / lam[e] - 1, 1 / r["grid"][-1]["bounds_c0125"]["B"] / lam[e] - 1) for r in rows_]
+    numbers.append(f"last-row bounds relative to lambda0, experiment {nm}, six permutations: lower "
+                   + ", ".join(f"{100 * a:+.2f}%" for a, _ in rel) + "; upper " + ", ".join(f"{100 * b:+.2f}%" for _, b in rel))
 
 # ------------------------------------------------------------------ level check
 L = dg["level"]
@@ -251,8 +299,11 @@ numbers.append(f"level II declared: ever {L['2']['declared']['fwd_ex']['rate']:.
 write("app_level.tex", r"""\begin{table}[!htbp]
 \centering\scriptsize
 \caption{Algorithm~\mref{alg:ratio} at the declared $r_0$ on simulated data with the design of Table~\ref{S:tab:app_ratio}:
-bivariate Gaussian forward model green $\to$ current with the variance of green under its design law, 18 batches of 5500 rows with
-batch means, a random order, sequential centring within batch and the same table of $c_n$. Ratio of the simulated model:
+bivariate Gaussian forward model green $\to$ current, green Gaussian (not rounded) with the variance of its design law, 18 batches of
+5500 rows with batch means drawn from $N(60,2^2)$ for green and $N(2950,50^2)$ for the current, slope $b=""" + f(L["1"]["declared"]["b"], 2) + r"""$ (I) and
+$""" + f(L["2"]["declared"]["b"], 2) + r"""$ (II), chosen so that $A$ equals $\hat A_n$ at the last row of Table~\ref{S:tab:app_ratio}, a random permutation,
+sequential centring within batch and the same table of $c_n$; seeds recorded in the code. The check covers the declared premise
+only, not dependence between rows or an error of the calibration. Ratio of the simulated model:
 at the declared bound, the calibrated value, an end point of $[1/r_0,r_0]$; as needed, $1/\hat B_n$ at the last row of
 Table~\ref{S:tab:app_ratio}. Excluded: the forward class, which contains the truth, is
 excluded at $r_0$ at some $n$ (percentage, standard error; the reading is then ``neither fits''), and the number of paths on which
